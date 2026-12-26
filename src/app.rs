@@ -536,6 +536,7 @@ pub struct NyxApp {
     pub history_raw: Vec<Value>,
     pub pending: HashMap<String, PendingRpc>,
     pub cmd_seq: u64,
+    pub resume_retries: HashSet<String>,
     pub view: View,
     pub sidebar_collapsed: bool,
     pub recent_ws: Vec<String>,
@@ -680,6 +681,7 @@ impl NyxApp {
             history_raw: Vec::new(),
             pending: HashMap::new(),
             cmd_seq: 0,
+            resume_retries: HashSet::new(),
             view: View::Chat,
             sidebar_collapsed: false,
             recent_ws: vec![cwd.to_string_lossy().to_string()],
@@ -1380,7 +1382,11 @@ impl NyxApp {
     fn resume_session_impl(&mut self, ctx: &egui::Context, path: String, cwd: String, confirmed: bool) {
         // Re-opening the session that is already active must never relaunch omp: a second
         // worker resuming the same file can fork it into a duplicate. Just return to chat.
-        if self.active_file().as_deref() == Some(path.as_str()) {
+        if self.active_file().as_deref() == Some(path.as_str())
+            && !self.chat.messages.is_empty()
+            && !self.starting
+            && !self.chat.closed
+        {
             self.view = View::Chat;
             self.popover = None;
             self.focus_composer = true;
@@ -2181,6 +2187,22 @@ impl NyxApp {
         }
     }
 
+    /// Last-resort transcript recovery for resumed sessions whose RPC history came back empty.
+    /// This keeps old sessions readable even when the worker starts on a fresh empty file.
+    fn recover_empty_history_from_disk(&mut self) {
+        if !self.chat.messages.is_empty() {
+            return;
+        }
+        let source = self.active_resume.clone().or_else(|| self.chat.session_file.clone());
+        let Some(path) = source else { return };
+        let raw = backend::read_session_history(Path::new(&path));
+        if raw.is_empty() {
+            return;
+        }
+        self.chat.messages = build_history(&raw);
+        self.chat.session_file = Some(path);
+    }
+
     pub fn request_session_stats(&mut self, ctx: &egui::Context) {
         if self.session.is_none() || self.chat.closed || self.starting {
             return;
@@ -2306,12 +2328,31 @@ impl NyxApp {
             }
             RpcKind::State => {
                 self.chat.apply_state(&data);
-                if let Some(sf) = data.get("sessionFile").and_then(Value::as_str) {
-                    self.chat.session_file = Some(sf.to_string());
+                let actual = data.get("sessionFile").and_then(Value::as_str).map(str::to_string);
+                let message_count = data.get("messageCount").and_then(Value::as_u64).unwrap_or(0);
+                if let (Some(requested), Some(actual)) = (self.active_resume.clone(), actual.as_deref()) {
+                    // omp can silently come back on a fresh empty session when a resume path
+                    // cannot be adopted (notably old or foreign workspace sessions). Ask the
+                    // worker explicitly to switch before rendering a blank welcome screen.
+                    if message_count == 0
+                        && !same_workspace(Path::new(&requested), Path::new(actual))
+                        && Path::new(&requested).is_file()
+                        && self.resume_retries.insert(requested.clone())
+                    {
+                        self.send_rpc(
+                            ctx,
+                            json!({"type": "switch_session", "sessionPath": requested}),
+                            RpcKind::SwitchSession,
+                            30000,
+                        );
+                    }
+                }
+                if let Some(sf) = actual {
+                    self.chat.session_file = Some(sf.clone());
                     if self.chat.messages.is_empty() {
                         // Keep the launch path as-is for empty sessions; it will be replaced as history loads.
                     } else {
-                        self.active_resume = Some(sf.to_string());
+                        self.active_resume = Some(sf);
                     }
                 }
                 self.chat.maybe_initialized();
@@ -2337,6 +2378,7 @@ impl NyxApp {
                 } else {
                     self.chat.messages = build_history(&self.history_raw);
                     self.history_raw.clear();
+                    self.recover_empty_history_from_disk();
                     self.chat.history_loaded = true;
                     self.chat.maybe_initialized();
                     if let Some(last) = self.chat.messages.last() {
@@ -4256,20 +4298,21 @@ impl NyxApp {
             .auto_shrink([false, false])
             .stick_to_bottom(true)
             .show(ui, |ui| {
-                ui.add_space(18.0);
+                ui.add_space(10.0);
                 ui.vertical_centered(|ui| {
                     let avail = (ui.available_width() - 32.0).max(320.0);
                     ui.allocate_ui_with_layout(Vec2::new(avail.min(MAX_W), 0.0), Layout::top_down(Align::Min), |ui| {
                         ui.set_width(avail.min(MAX_W));
+                        ui.spacing_mut().item_spacing.y = 4.0;
                         let count = self.chat.messages.len();
                         for i in 0..count {
                             self.render_message(ui, i, &mut toggle_actions);
-                            ui.add_space(13.0);
+                            ui.add_space(8.0);
                         }
                         if count > 0 && !self.chat.streaming && self.chat.initialized {
                             // quiet end spacing
                         }
-                        ui.add_space(8.0);
+                        ui.add_space(4.0);
                     });
                 });
             });
@@ -4331,9 +4374,9 @@ impl NyxApp {
                         .show(ui, |ui| {
                             ui.set_max_width(w - 26.0);
                             if is_cmd {
-                                ui.add(egui::Label::new(egui::RichText::new(text).font(pal.mono(12.0)).color(color)).selectable(true));
+                                ui.add(egui::Label::new(egui::RichText::new(text).font(pal.mono(12.0)).color(color)).wrap_mode(egui::TextWrapMode::Wrap).selectable(true));
                             } else {
-                                ui.add(egui::Label::new(egui::RichText::new(text).size(12.2).color(color)).selectable(true));
+                                ui.add(egui::Label::new(egui::RichText::new(text).size(12.2).color(color)).wrap_mode(egui::TextWrapMode::Wrap).selectable(true));
                             }
                         });
                 });
@@ -4356,12 +4399,12 @@ impl NyxApp {
                                 ui.add(egui::Label::new(egui::RichText::new(tr(lang, "sending…", "发送中…", "傳送中…")).size(10.5).color(pal.muted)));
                             }
                         });
-                        ui.add_space(4.0);
+                        ui.add_space(2.0);
                         egui::Frame::new()
                             .fill(Color32::from_rgb(18, 16, 29))
                             .stroke(Stroke::new(1.0, pal.line_strong))
                             .corner_radius(CornerRadius::same(13))
-                            .inner_margin(Margin::symmetric(13, 10))
+                            .inner_margin(Margin::symmetric(13, 8))
                             .show(ui, |ui| {
                                 ui.set_width(ui.available_width());
                                 let msg = &self.chat.messages[idx];
@@ -4369,7 +4412,7 @@ impl NyxApp {
                                     match b {
                                         protocol::Block::Text(t) => {
                                             if !t.is_empty() {
-                                                ui.add(egui::Label::new(egui::RichText::new(t).size(14.2).color(pal.text)).selectable(true));
+                                                ui.add(egui::Label::new(egui::RichText::new(t).size(14.2).color(pal.text)).wrap_mode(egui::TextWrapMode::Wrap).selectable(true));
                                             }
                                         }
                                         protocol::Block::Image { mime, data } => {
@@ -4381,8 +4424,8 @@ impl NyxApp {
                                 }
                             });
                         if let Some(err) = &error {
-                            ui.add_space(4.0);
-                            ui.add(egui::Label::new(egui::RichText::new(err).size(11.8).color(pal.red)));
+                            ui.add_space(3.0);
+                            ui.add(egui::Label::new(egui::RichText::new(err).size(11.8).color(pal.red)).wrap_mode(egui::TextWrapMode::Wrap));
                         }
                     });
                 });
@@ -4434,17 +4477,17 @@ impl NyxApp {
                                 widgets::spinner(ui, 13.0);
                             }
                         });
-                        ui.add_space(5.0);
+                        ui.add_space(3.0);
                         self.render_blocks(ui, idx, show_thinking, show_time, expand_tools, streaming);
                         if let Some(err) = &error {
-                            ui.add_space(5.0);
+                            ui.add_space(3.0);
                             egui::Frame::new()
                                 .fill(alpha(pal.red, 15))
                                 .stroke(Stroke::new(1.0, alpha(pal.red, 80)))
                                 .corner_radius(CornerRadius::same(9))
                                 .inner_margin(Margin::symmetric(10, 7))
                                 .show(ui, |ui| {
-                                    ui.add(egui::Label::new(egui::RichText::new(err).size(12.2).color(pal.red)));
+                                    ui.add(egui::Label::new(egui::RichText::new(err).size(12.2).color(pal.red)).wrap_mode(egui::TextWrapMode::Wrap));
                                 });
                         }
                         if !streaming && self.defaults.usage_enabled {
@@ -4480,8 +4523,8 @@ impl NyxApp {
                                 parts.push(format_clock(ts));
                             }
                             if !parts.is_empty() {
-                                ui.add_space(5.0);
-                                ui.add(egui::Label::new(egui::RichText::new(parts.join(" · ")).font(pal.mono(10.8)).color(pal.muted)));
+                                ui.add_space(3.0);
+                                ui.add(egui::Label::new(egui::RichText::new(parts.join(" · ")).font(pal.mono(10.8)).color(pal.muted)).wrap_mode(egui::TextWrapMode::Wrap));
                             }
                         }
                     });
@@ -4551,9 +4594,9 @@ impl NyxApp {
                                 open = !open;
                             }
                             if open {
-                                ui.add_space(6.0);
+                                ui.add_space(4.0);
                                 let color = if redacted { pal.muted } else { pal.muted };
-                                ui.add(egui::Label::new(egui::RichText::new(&text).size(12.2).color(color)).selectable(true));
+                                ui.add(egui::Label::new(egui::RichText::new(&text).size(12.2).color(color)).wrap_mode(egui::TextWrapMode::Wrap).selectable(true));
                             }
                         });
                     if ui.ctx().input(|i| i.pointer.any_click()) {
@@ -4564,7 +4607,7 @@ impl NyxApp {
                             *o = open;
                         }
                     }
-                    ui.add_space(5.0);
+                    ui.add_space(3.0);
                 }
                 protocol::Block::Tool(mut t) => {
                     if expand_tools && !t.open && !t.result_text.as_ref().map(|s| s.is_empty()).unwrap_or(true) && t.status == ToolStatus::Done {
@@ -4578,7 +4621,7 @@ impl NyxApp {
                             let _ = toggled;
                         }
                     }
-                    ui.add_space(6.0);
+                    ui.add_space(4.0);
                 }
             }
         }
@@ -4670,7 +4713,7 @@ impl NyxApp {
                         if !t.args_text.trim().is_empty() {
                             widgets::eyebrow(ui, tr(lang, "INPUT", "输入", "輸入"), pal.dim);
                             ui.add_space(4.0);
-                            ui.add(egui::Label::new(egui::RichText::new(t.args_text.clone()).font(pal.mono(11.9)).color(pal.text2)).selectable(true));
+                            ui.add(egui::Label::new(egui::RichText::new(t.args_text.clone()).font(pal.mono(11.9)).color(pal.text2)).wrap_mode(egui::TextWrapMode::Wrap).selectable(true));
                         }
                         let output = t.output();
                         if !output.trim().is_empty() {
@@ -4690,7 +4733,7 @@ impl NyxApp {
                             if output.lines().count() <= 24 {
                                 markdown::render(ui, &output);
                             } else {
-                                ui.add(egui::Label::new(egui::RichText::new(output.clone()).font(pal.mono(11.8)).color(if t.is_error { pal.red } else { pal.text2 })).selectable(true));
+                                ui.add(egui::Label::new(egui::RichText::new(output.clone()).font(pal.mono(11.8)).color(if t.is_error { pal.red } else { pal.text2 })).wrap_mode(egui::TextWrapMode::Wrap).selectable(true));
                             }
                         } else if t.status == ToolStatus::Running {
                             ui.add_space(5.0);
@@ -4725,12 +4768,12 @@ impl NyxApp {
                         ui.add_space(4.0);
                         widgets::eyebrow(ui, tr(lang, "NYX  /  OH-MY-PI CLIENT", "NYX  /  OH-MY-PI 客户端", "NYX  /  OH-MY-PI 用戶端"), pal.muted);
                     });
-                    ui.add_space(if compact { 4.0 } else { 12.0 });
+                    ui.add_space(if compact { 2.0 } else { 8.0 });
                     let scale = self.cfg.font_scale.clamp(0.85, 1.25);
                     let title_px = if compact { 38.0 } else { 56.0 } * scale;
-                    ui.add(egui::Label::new(egui::RichText::new(tr(lang, "Your terminal agent,", "你的终端智能体，", "你的終端智慧體，")).font(pal.display(title_px)).color(pal.text)));
-                    ui.add_space(if compact { -6.0 } else { -11.0 });
-                    ui.add(egui::Label::new(egui::RichText::new(tr(lang, "now with a pulse.", "现在有了脉搏。", "現在有了脈搏。")).font(pal.display(title_px)).color(pal.accent2)));
+                    ui.add(egui::Label::new(egui::RichText::new(tr(lang, "For the late shift,", "夜深了，", "夜深了，")).font(pal.display(title_px)).color(pal.text)));
+                    ui.add_space(if compact { -6.0 } else { -9.0 });
+                    ui.add(egui::Label::new(egui::RichText::new(tr(lang, "omp in full view.", "omp 尽在眼前。", "omp 盡在眼前。")).font(pal.display(title_px)).color(pal.accent2)));
                     ui.add_space(if compact { 8.0 } else { 18.0 });
                     widgets::paragraph(
                         ui,

@@ -5,7 +5,7 @@ use crate::protocol::now_ms;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
-use std::io::Read;
+use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -416,6 +416,61 @@ pub fn scan_sessions(agent_dir: &Path) -> Vec<SessionInfo> {
     rows
 }
 
+/// Read raw omp messages from a session JSONL as a recovery path when a restored worker
+/// reports an empty history for a non-empty session file. Walks the parent chain from the
+/// newest entry so branched sessions keep the active leaf's transcript.
+pub fn read_session_history(path: &Path) -> Vec<Value> {
+    let Ok(file) = fs::File::open(path) else { return Vec::new() };
+    let reader = BufReader::new(file);
+    let mut entries: Vec<Value> = Vec::new();
+    let mut linear_messages: Vec<Value> = Vec::new();
+    for line in reader.split(b'\n') {
+        let Ok(bytes) = line else { continue };
+        let Ok(value) = serde_json::from_slice::<Value>(&bytes) else { continue };
+        if value.get("type").and_then(Value::as_str) == Some("message") {
+            if let Some(message) = value.get("message").filter(|m| m.is_object()) {
+                linear_messages.push(message.clone());
+            }
+        }
+        if value.get("id").and_then(Value::as_str).is_some() {
+            entries.push(value);
+        }
+    }
+    if entries.is_empty() {
+        return linear_messages;
+    }
+    let mut by_id: HashMap<String, usize> = HashMap::new();
+    for (idx, entry) in entries.iter().enumerate() {
+        if let Some(id) = entry.get("id").and_then(Value::as_str) {
+            by_id.insert(id.to_string(), idx);
+        }
+    }
+    let mut current = entries.len().saturating_sub(1);
+    let mut chain: Vec<Value> = Vec::new();
+    let mut seen = 0usize;
+    while seen < entries.len() {
+        let entry = &entries[current];
+        if entry.get("type").and_then(Value::as_str) == Some("message") {
+            if let Some(message) = entry.get("message").filter(|m| m.is_object()) {
+                chain.push(message.clone());
+            }
+        }
+        let Some(parent) = entry.get("parentId").and_then(Value::as_str) else { break };
+        let Some(next) = by_id.get(parent).copied() else { break };
+        if next == current {
+            break;
+        }
+        current = next;
+        seen += 1;
+    }
+    chain.reverse();
+    if chain.is_empty() {
+        linear_messages
+    } else {
+        chain
+    }
+}
+
 fn collect_jsonl(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
     let Ok(rd) = fs::read_dir(dir) else { return };
     for entry in rd.flatten() {
@@ -707,6 +762,24 @@ pub fn omp_binary_info(omp_path: &str, home: &Path) -> (String, PathBuf, Option<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recovers_session_messages_from_latest_leaf() {
+        let path = std::env::temp_dir().join(format!("nyx-session-recovery-{}.jsonl", std::process::id()));
+        let body = [
+            r#"{"type":"session","id":"s1","cwd":"/tmp"}"#,
+            r#"{"type":"message","id":"a","message":{"role":"user","content":"one"}}"#,
+            r#"{"type":"message","id":"b","parentId":"a","message":{"role":"assistant","content":"two"}}"#,
+            r#"{"type":"message","id":"c","parentId":"a","message":{"role":"user","content":"branch"}}"#,
+        ]
+        .join("\n");
+        fs::write(&path, body).unwrap();
+        let rows = read_session_history(&path);
+        let _ = fs::remove_file(&path);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].get("content").and_then(Value::as_str), Some("one"));
+        assert_eq!(rows[1].get("content").and_then(Value::as_str), Some("branch"));
+    }
 
     #[test]
     fn mirrors_omp_display_usage_settings() {

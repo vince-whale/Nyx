@@ -27,7 +27,7 @@ fn inline_job(
     let base = |font: FontId, color: Color32| egui::TextFormat {
         font_id: font,
         color,
-        line_height: Some((size * 1.55).round()),
+        line_height: Some((size * 1.45).round()),
         ..Default::default()
     };
 
@@ -145,11 +145,11 @@ fn render_code_block(ui: &mut Ui, lang: &str, code: &str) {
             egui::TextFormat {
                 font_id: pal.mono(12.9),
                 color: Color32::from_rgb(232, 228, 246),
-                line_height: Some(20.5),
+                line_height: Some(18.5),
                 ..Default::default()
             },
         );
-        ui.add(egui::Label::new(job).selectable(true));
+        ui.add(egui::Label::new(job).wrap_mode(egui::TextWrapMode::Wrap).selectable(true));
     });
     let _ = copy_id;
 }
@@ -232,16 +232,16 @@ pub fn render(ui: &mut Ui, text: &str) {
                 code.push_str(" ");
             }
             render_code_block(ui, &lang, &code);
-            ui.add_space(9.0);
+            ui.add_space(3.0);
             continue;
         }
 
         if let Some(level) = heading_level(trimmed) {
         let size = match level {
-            1 => 24.5,
-            2 => 20.5,
-            3 => 17.5,
-            _ => 16.0,
+            1 => 22.0,
+            2 => 19.0,
+            3 => 16.5,
+            _ => 15.5,
         };
             let content = trimmed.trim_start_matches('#').trim();
             let mut job = inline_job(&pal, content, size, pal.text, width);
@@ -249,9 +249,9 @@ pub fn render(ui: &mut Ui, text: &str) {
                 sec.format.font_id = FontId::new(size, FontFamily::Name(FONT_DISPLAY.into()));
                 sec.format.color = pal.text;
             }
-            ui.add_space(4.0);
-            ui.add(egui::Label::new(job).selectable(true));
-            ui.add_space(3.0);
+            ui.add_space(2.0);
+            ui.add(egui::Label::new(job).wrap_mode(egui::TextWrapMode::Wrap).selectable(true));
+            ui.add_space(1.0);
             i += 1;
             continue;
         }
@@ -276,7 +276,7 @@ pub fn render(ui: &mut Ui, text: &str) {
                 rows.push(row);
                 i += 1;
             }
-            let col_w = ((width - 24.0) / cols as f32).clamp(80.0, 260.0);
+            let col_w = ((width - 24.0 - (cols.saturating_sub(1)) as f32 * 14.0) / cols as f32).clamp(64.0, 260.0);
             egui::Frame::new()
                 .fill(alpha(pal.surface, 190))
                 .stroke(Stroke::new(1.0, pal.line))
@@ -289,7 +289,7 @@ pub fn render(ui: &mut Ui, text: &str) {
                         .show(ui, |ui| {
                             for (ci, cell) in header.iter().enumerate() {
                                 let job = inline_job(&pal, cell, 12.6, pal.text, col_w);
-                                ui.add(egui::Label::new(job).selectable(true));
+                                ui.add(egui::Label::new(job).wrap_mode(egui::TextWrapMode::Wrap).selectable(true));
                                 if ci + 1 == cols {
                                     ui.end_row();
                                 }
@@ -297,7 +297,7 @@ pub fn render(ui: &mut Ui, text: &str) {
                             for row in &rows {
                                 for (ci, cell) in row.iter().enumerate() {
                                     let job = inline_job(&pal, cell, 12.4, pal.text2, col_w);
-                                    ui.add(egui::Label::new(job).selectable(true));
+                                    ui.add(egui::Label::new(job).wrap_mode(egui::TextWrapMode::Wrap).selectable(true));
                                     if ci + 1 == cols {
                                         ui.end_row();
                                     }
@@ -305,7 +305,7 @@ pub fn render(ui: &mut Ui, text: &str) {
                             }
                         });
                 });
-            ui.add_space(7.0);
+            ui.add_space(4.0);
             continue;
         }
 
@@ -327,12 +327,12 @@ pub fn render(ui: &mut Ui, text: &str) {
                     |ui| {
                         egui::Frame::new().inner_margin(Margin::symmetric(12, 0)).show(ui, |ui| {
                             let job = inline_job(&pal, &quote, 13.8, pal.muted, ui.available_width());
-                            ui.add(egui::Label::new(job).selectable(true));
+                            ui.add(egui::Label::new(job).wrap_mode(egui::TextWrapMode::Wrap).selectable(true));
                         });
                     },
                 );
             });
-            ui.add_space(5.0);
+            ui.add_space(3.0);
             continue;
         }
 
@@ -351,14 +351,14 @@ pub fn render(ui: &mut Ui, text: &str) {
                         let (r, _) = ui.allocate_exact_size(egui::vec2(10.0, 20.0), egui::Sense::hover());
                         paint_icon(ui.painter(), egui::Rect::from_center_size(r.center(), egui::vec2(8.0, 8.0)), Icon::Check, pal.accent2);
                     }
-                    ui.add(egui::Label::new(job).selectable(true));
+                    ui.add(egui::Label::new(job).wrap_mode(egui::TextWrapMode::Wrap).selectable(true));
                 });
                 i += 1;
                 if i < lines.len() && lines[i].trim().is_empty() {
                     break;
                 }
             }
-            ui.add_space(5.0);
+            ui.add_space(3.0);
             continue;
         }
 
@@ -383,8 +383,8 @@ pub fn render(ui: &mut Ui, text: &str) {
             }
         }
         let job = inline_job(&pal, &para, 14.2, pal.text2, width);
-        ui.add(egui::Label::new(job).selectable(true));
-        ui.add_space(7.0);
+        ui.add(egui::Label::new(job).wrap_mode(egui::TextWrapMode::Wrap).selectable(true));
+        ui.add_space(4.0);
     }
 }
 
@@ -403,7 +403,7 @@ fn heading_level(trimmed: &str) -> Option<usize> {
 #[allow(dead_code)]
 pub fn inline_plain(ui: &mut Ui, pal: &Palette, text: &str) {
     let job = inline_job(pal, text, 13.0, pal.text, ui.available_width());
-    ui.add(egui::Label::new(job));
+    ui.add(egui::Label::new(job).wrap_mode(egui::TextWrapMode::Wrap));
 }
 
 #[allow(dead_code)]
