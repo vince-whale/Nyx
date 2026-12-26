@@ -17,6 +17,7 @@ mod protocol;
 mod recording;
 mod settings;
 mod single_instance;
+mod smooth_text;
 mod syntax;
 mod theme;
 mod tray;

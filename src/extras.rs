@@ -6,9 +6,10 @@ use crate::backend;
 use crate::i18n::tr;
 use crate::theme::{self, alpha, Palette};
 use crate::widgets::{self, badge, button, button_icon, icon_button, ButtonKind, Icon};
+use crate::smooth_text::SmoothTextEdit as TextEdit;
 use eframe::egui::{
     self, Align, Color32, CornerRadius, FontId, Key, Layout, Margin, Pos2, RichText, ScrollArea,
-    Sense, Stroke, StrokeKind, TextEdit, Ui, Vec2,
+    Sense, Stroke, StrokeKind, Ui, Vec2,
 };
 use serde_json::{json, Value};
 use std::collections::{HashMap, VecDeque};

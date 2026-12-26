@@ -18,9 +18,10 @@ use crate::i18n::{tr, Lang};
 use crate::ompcast::{self, AnsiSpan, OmpCast, TerminalState};
 use crate::theme::{self, alpha, Palette};
 use crate::widgets::{self, button, button_icon, icon_button, paint_icon, ButtonKind, Icon};
+use crate::smooth_text::SmoothTextEdit as TextEdit;
 use eframe::egui::{
     self, Align, Align2, Color32, CornerRadius, FontId, Id, Layout, Margin, Pos2, Rect, RichText,
-    ScrollArea, Sense, Stroke, TextEdit, TextureOptions, Vec2,
+    ScrollArea, Sense, Stroke, TextureOptions, Vec2,
 };
 use std::fs;
 use std::path::{Path, PathBuf};

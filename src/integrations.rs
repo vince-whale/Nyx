@@ -4,8 +4,9 @@ use crate::config::pretty_path;
 use crate::i18n::tr;
 use crate::theme::alpha;
 use crate::widgets::{self, badge, button, button_icon, ButtonKind, Icon};
+use crate::smooth_text::SmoothTextEdit as TextEdit;
 use eframe::egui::{
-    self, Align, Color32, CornerRadius, Margin, RichText, ScrollArea, Stroke, TextEdit, Ui,
+    self, Align, Color32, CornerRadius, Margin, RichText, ScrollArea, Stroke, Ui,
 };
 use serde_json::{json, Value};
 use std::path::PathBuf;

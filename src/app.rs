@@ -568,7 +568,6 @@ pub struct NyxApp {
     pub now: f64,
     pub theme_style_key: (String, String, u32, String),
     pub window_title: String,
-    pub login_more_open: bool,
     pub last_error: Option<String>,
     pub logo: Option<egui::TextureHandle>,
     // Extended surfaces: session tree, agents/jobs, voice/dictation, host bridge, integrations.
@@ -713,7 +712,6 @@ impl NyxApp {
             now: 0.0,
             theme_style_key: (String::new(), String::new(), 0, String::new()),
             window_title: "Nyx".into(),
-            login_more_open: false,
             last_error: None,
             logo,
             tree: crate::extras::TreeState::default(),

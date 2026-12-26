@@ -10,9 +10,10 @@ use crate::widgets; use crate::widgets::{
     badge, button, button_icon, paint_icon, switch, ButtonKind,
     Icon,
 };
+use crate::smooth_text::SmoothTextEdit as TextEdit;
 use eframe::egui::{
     self, Align, Align2, Color32, CornerRadius, FontId, Id, Key, Layout, Margin, Order, Pos2, Rect,
-    RichText, ScrollArea, Sense, Stroke, StrokeKind, TextEdit, Ui, Vec2,
+    RichText, ScrollArea, Sense, Stroke, StrokeKind, Ui, Vec2,
 };
 use serde_json::{json, Map, Value};
 use std::collections::{HashMap, HashSet};
