@@ -1005,7 +1005,7 @@ impl NyxApp {
                         .fill(Color32::from_rgb(11, 10, 18))
                         .stroke(Stroke::new(1.0, pal.line))
                         .corner_radius(CornerRadius::same(9))
-                        .inner_margin(Margin::symmetric(10, 6))
+                        .inner_margin(Margin { left: 10, right: 10, top: 8, bottom: 4 })
                         .show(ui, |ui| {
                             ui.set_width(w);
                             ui.add(
@@ -1405,7 +1405,7 @@ impl NyxApp {
                         .fill(Color32::from_rgb(10, 9, 16))
                         .stroke(Stroke::new(1.0, pal.line))
                         .corner_radius(CornerRadius::same(9))
-                        .inner_margin(Margin::symmetric(9, 6))
+                        .inner_margin(Margin { left: 9, right: 9, top: 8, bottom: 4 })
                         .show(ui, |ui| {
                             ui.set_width(title_w);
                             ui.add_enabled(

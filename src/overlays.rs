@@ -121,7 +121,7 @@ impl NyxApp {
                                 .fill(Color32::from_rgb(11, 10, 18))
                                 .stroke(Stroke::new(1.0, pal.line))
                                 .corner_radius(CornerRadius::same(10))
-                                .inner_margin(Margin::symmetric(10, 6))
+                                .inner_margin(Margin { left: 10, right: 10, top: 8, bottom: 4 })
                                 .show(ui, |ui| {
                                     ui.set_width(width - 34.0);
                                     ui.horizontal(|ui| {
@@ -891,7 +891,11 @@ impl NyxApp {
                             .fill(Color32::from_rgb(10, 9, 16))
                             .stroke(Stroke::new(1.0, if m.error.is_some() { pal.red } else { pal.line }))
                             .corner_radius(CornerRadius::same(10))
-                            .inner_margin(Margin::symmetric(10, 8))
+                            .inner_margin(if m.multiline {
+                                Margin::symmetric(10, 8)
+                            } else {
+                                Margin { left: 10, right: 10, top: 10, bottom: 6 }
+                            })
                             .show(ui, |ui| {
                                 ui.set_width(modal_w - 46.0);
                                 if m.multiline {
@@ -954,7 +958,7 @@ impl NyxApp {
                                 .fill(Color32::from_rgb(10, 9, 16))
                                 .stroke(Stroke::new(1.0, pal.line))
                                 .corner_radius(CornerRadius::same(9))
-                                .inner_margin(Margin::symmetric(9, 5))
+                                .inner_margin(Margin { left: 9, right: 9, top: 7, bottom: 3 })
                                 .show(ui, |ui| {
                                     ui.set_width(modal_w - 190.0);
                                     ui.add(TextEdit::singleline(&mut m.input).frame(egui::Frame::NONE).desired_width(f32::INFINITY).font(pal.mono(11.2)).text_color(pal.text2));
@@ -1241,7 +1245,7 @@ impl NyxApp {
                 *keep = false;
             }
         }
-        egui::Frame::new().inner_margin(Margin::symmetric(4, 4)).show(ui, |ui| {
+        egui::Frame::new().inner_margin(Margin { left: 4, right: 4, top: 6, bottom: 2 }).show(ui, |ui| {
             ui.set_width(modal_w - 8.0);
             ui.horizontal(|ui| {
                 paint_icon(ui.painter(), Rect::from_min_size(ui.cursor().min, Vec2::splat(16.0)), Icon::Search, pal.accent2);
@@ -1714,7 +1718,7 @@ fn render_ui_modal(
                 .fill(Color32::from_rgb(10, 9, 16))
                 .stroke(Stroke::new(1.0, pal.line))
                 .corner_radius(CornerRadius::same(10))
-                .inner_margin(Margin::symmetric(10, 7))
+                .inner_margin(Margin { left: 10, right: 10, top: 9, bottom: 5 })
                 .show(ui, |ui| {
                     ui.set_width(modal_w - 44.0);
                     ui.add(
@@ -1844,7 +1848,7 @@ fn render_ui_modal(
                         .fill(Color32::from_rgb(10, 9, 16))
                         .stroke(Stroke::new(1.0, pal.line))
                         .corner_radius(CornerRadius::same(9))
-                        .inner_margin(Margin::symmetric(9, 5))
+                        .inner_margin(Margin { left: 9, right: 9, top: 7, bottom: 3 })
                         .show(ui, |ui| {
                             ui.set_width(modal_w - 60.0);
                             let custom_id = Id::unique(("nyx-ask-custom", qi));
@@ -2013,7 +2017,7 @@ fn render_ui_modal(
                                 .fill(Color32::from_rgb(10, 9, 16))
                                 .stroke(Stroke::new(1.0, pal.line))
                                 .corner_radius(CornerRadius::same(9))
-                                .inner_margin(Margin::symmetric(9, 5))
+                                .inner_margin(Margin { left: 9, right: 9, top: 7, bottom: 3 })
                                 .show(ui, |ui| {
                                     ui.set_width(modal_w - 50.0);
                                     ui.add(

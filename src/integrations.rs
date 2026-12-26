@@ -438,19 +438,20 @@ impl NyxApp {
                 ui.add(egui::Label::new(RichText::new(tr(lang, "Add stdio server (user scope)", "添加 stdio 服务器（用户级）", "新增 stdio 伺服器（使用者層級）")).size(12.6).color(pal.text2)));
                 ui.add_space(6.0);
                 let full_w = ui.available_width();
-                let field_w = (full_w - 12.0) / 2.0;
+                let gap = ui.spacing().item_spacing.x;
+                let field_w = ((full_w - gap) / 2.0).max(120.0);
                 ui.horizontal(|ui| {
                     ui.add(
                         TextEdit::singleline(&mut self.integrations.mcp_new_name)
                             .id_salt("mcp-new-name")
-                            .desired_width(field_w.min(220.0))
+                            .desired_width(field_w)
                             .font(pal.mono(12.0))
                             .hint_text(RichText::new(tr(lang, "Server name", "服务器名称", "伺服器名稱")).color(pal.dim)),
                     );
                     ui.add(
                         TextEdit::singleline(&mut self.integrations.mcp_new_command)
                             .id_salt("mcp-new-cmd")
-                            .desired_width(field_w.min(240.0))
+                            .desired_width(field_w)
                             .font(pal.mono(12.0))
                             .hint_text(RichText::new(tr(lang, "Command (npx, uvx…)", "命令（npx、uvx…）", "命令（npx、uvx…）")).color(pal.dim)),
                     );
@@ -460,7 +461,7 @@ impl NyxApp {
                     ui.add(
                         TextEdit::singleline(&mut self.integrations.mcp_new_args)
                             .id_salt("mcp-new-args")
-                            .desired_width((full_w - 110.0).max(120.0))
+                            .desired_width((full_w - 78.0).max(120.0))
                             .font(pal.mono(12.0))
                             .hint_text(RichText::new(tr(lang, "Arguments (space separated)", "参数（空格分隔）", "參數（空格分隔）")).color(pal.dim)),
                     );

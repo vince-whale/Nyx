@@ -189,18 +189,19 @@ impl NyxApp {
                 egui::Layout::top_down(Align::Min),
                 |ui| {
                     ui.set_width(avail.min(1080.0));
-                    ui.horizontal(|ui| {
-                        ui.vertical(|ui| {
-                            ui.add(egui::Label::new(RichText::new(tr(lang, "Settings", "设置", "設定")).font(pal.display(33.0)).color(pal.text)));
-                            ui.add_space(4.0);
-                            widgets::paragraph(
-                                ui,
-                                tr(lang, "Preferences live in ~/.nyx/config.json. omp keeps its own settings in ~/.omp/agent, untouched until you edit them.", "客户端偏好保存在 ~/.nyx/config.json；omp 的设置独立保存在 ~/.omp/agent，只有你修改时才会改变。", "用戶端偏好儲存在 ~/.nyx/config.json；omp 的設定獨立儲存在 ~/.omp/agent，只有你修改時才會改變。"),
-                                13.2,
-                                pal.muted,
-                                780.0,
-                            );
-                        });
+                    // Constrain the header to the column so narrow windows wrap the description
+                    // instead of letting a fixed 780px measure run past the right edge.
+                    ui.vertical(|ui| {
+                        ui.set_max_width(avail.min(1080.0));
+                        ui.add(egui::Label::new(RichText::new(tr(lang, "Settings", "设置", "設定")).font(pal.display(33.0)).color(pal.text)));
+                        ui.add_space(4.0);
+                        widgets::paragraph(
+                            ui,
+                            tr(lang, "Preferences live in ~/.nyx/config.json. omp keeps its own settings in ~/.omp/agent, untouched until you edit them.", "客户端偏好保存在 ~/.nyx/config.json；omp 的设置独立保存在 ~/.omp/agent，只有你修改时才会改变。", "用戶端偏好儲存在 ~/.nyx/config.json；omp 的設定獨立儲存在 ~/.omp/agent，只有你修改時才會改變。"),
+                            13.2,
+                            pal.muted,
+                            780.0,
+                        );
                     });
                     ui.add_space(18.0);
                     ui.horizontal(|ui| {
@@ -348,7 +349,7 @@ impl NyxApp {
                                 .fill(Color32::from_rgb(10, 9, 16))
                                 .stroke(Stroke::new(1.0, pal.line))
                                 .corner_radius(CornerRadius::same(10))
-                                .inner_margin(Margin::symmetric(10, 6))
+                                .inner_margin(Margin { left: 10, right: 10, top: 8, bottom: 4 })
                                 .show(ui, |ui| {
                                     ui.set_width(field_w);
                                     ui.add(TextEdit::singleline(&mut path_input).frame(egui::Frame::NONE).desired_width((field_w - 20.0).max(100.0)).hint_text(RichText::new(tr(lang, "Auto-detect (omp on PATH)", "自动检测（PATH 中的 omp）", "自動偵測（PATH 中的 omp）")).color(pal.dim)).text_color(pal.text));
@@ -440,7 +441,7 @@ impl NyxApp {
                                     .fill(Color32::from_rgb(10, 9, 16))
                                     .stroke(Stroke::new(1.0, pal.line))
                                     .corner_radius(CornerRadius::same(10))
-                                    .inner_margin(Margin::symmetric(10, 6))
+                                    .inner_margin(Margin { left: 10, right: 10, top: 8, bottom: 4 })
                                     .show(ui, |ui| {
                                         ui.set_width(field_w);
                                         ui.add(
@@ -748,7 +749,7 @@ impl NyxApp {
                             .fill(Color32::from_rgb(11, 10, 18))
                             .stroke(Stroke::new(1.0, pal.line))
                             .corner_radius(CornerRadius::same(10))
-                            .inner_margin(Margin::symmetric(11, 6))
+                            .inner_margin(Margin { left: 11, right: 11, top: 8, bottom: 4 })
                             .show(ui, |ui| {
                                 ui.set_width(search_w - 24.0);
                                 ui.horizontal(|ui| {
@@ -981,7 +982,7 @@ impl NyxApp {
                             .fill(Color32::from_rgb(11, 10, 18))
                             .stroke(Stroke::new(1.0, pal.line))
                             .corner_radius(CornerRadius::same(9))
-                            .inner_margin(Margin::symmetric(10, 6))
+                            .inner_margin(Margin { left: 10, right: 10, top: 8, bottom: 4 })
                     };
                     match ty.as_str() {
                         "boolean" => {
@@ -1278,6 +1279,7 @@ impl NyxApp {
                 let line_h = 19.0;
                 let syntax = crate::syntax::from_filename(&self.settings.file_name);
                 let gutter_w = 56.0;
+                let text_pad = 14.0;
                 let file_salt = self.settings.file_name.clone();
                 let file_rev = self.settings.file_rev;
                 // Soft-wrap long lines to the available width. Wrapping is per visual row, while
@@ -1300,10 +1302,13 @@ impl NyxApp {
                             .id_salt(("omp-file-editor", file_salt.as_str(), file_rev))
                             .max_height(max_h)
                             .auto_shrink([false, true])
+                            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded)
                             .show(ui, |ui| {
-                                let text_w = (ui.available_width() - gutter_w - 8.0 - 24.0).max(160.0);
+                                let view_w = ui.available_width();
+                                let text_w = (view_w - gutter_w - text_pad * 2.0).max(160.0);
+                                ui.add_space(10.0);
                                 ui.horizontal_top(|ui| {
-                                    ui.add_space(gutter_w);
+                                    ui.add_space(gutter_w + text_pad);
                                     ui.allocate_ui_with_layout(
                                         Vec2::new(text_w, 0.0),
                                         egui::Layout::top_down(Align::Min),
@@ -1313,7 +1318,7 @@ impl NyxApp {
                                                 .id(egui::Id::unique(("nyx-file-editor-input", file_salt.as_str(), file_rev)))
                                                 .code_editor()
                                                 .frame(egui::Frame::NONE)
-                                                .margin(Margin::symmetric(12, 8))
+                                                .margin(Margin::symmetric(10, 4))
                                                 .desired_rows(1)
                                                 .desired_width(text_w)
                                                 .layouter(&mut layouter)
@@ -1322,12 +1327,12 @@ impl NyxApp {
                                         },
                                     );
                                 });
+                                ui.add_space(10.0);
                             });
                         // Sticky logical-line gutter painted over the scroll viewport.
                         let area = out.inner_rect;
                         if area.is_positive() {
-                            let visible_h = out.content_size.y.min(area.height());
-                            let gutter_rect = egui::Rect::from_min_size(area.min, Vec2::new(gutter_w.min(area.width()), visible_h));
+                            let gutter_rect = egui::Rect::from_min_size(area.min, Vec2::new(gutter_w.min(area.width()), area.height()));
                             let painter = ui.painter_at(gutter_rect);
                             painter.rect_filled(gutter_rect, CornerRadius::ZERO, Color32::from_rgb(8, 7, 13));
                             painter.line_segment(

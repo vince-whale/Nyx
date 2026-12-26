@@ -6,6 +6,7 @@ use crate::backend::{
 use crate::config::pretty_path;
 use crate::i18n::{tr, Lang};
 use crate::protocol::pretty_json;
+use crate::syntax::SyntaxLang;
 use crate::theme::{alpha, Palette};
 use crate::widgets::{
     self, badge, button, button_icon, chip, empty_state, icon_button, paint_icon, stat_card, ButtonKind, Icon,
@@ -107,30 +108,32 @@ impl NyxApp {
                     });
                 });
                 ui.add_space(16.0);
-                // Search row
+                // Search row: the field owns the full row width, with only the count pill beside it.
                 let head_avail = ui.available_width();
-                let search_w = (head_avail - 220.0).clamp(260.0, 380.0);
+                let shown = items
+                    .iter()
+                    .filter(|s| session_matches(s, &new_query))
+                    .count();
+                let badge_w = if shown >= 1000 || items.len() >= 1000 { 78.0 } else { 62.0 };
+                let search_w = (head_avail - badge_w - 12.0).max(200.0);
                 ui.horizontal(|ui| {
                     ui.scope(|ui| {
-                        ui.spacing_mut().interact_size.y = 24.0;
+                        ui.spacing_mut().interact_size.y = 26.0;
                         egui::Frame::new()
                             .fill(Color32::from_rgb(11, 10, 18))
                             .stroke(Stroke::new(1.0, pal.line))
                             .corner_radius(CornerRadius::same(10))
-                            .inner_margin(Margin::symmetric(11, 6))
+                            // Optical centering: the shell margin keeps glyph ink centered on the pill.
+                            .inner_margin(Margin { left: 11, right: 11, top: 7, bottom: 3 })
                             .show(ui, |ui| {
-                                ui.set_width(search_w - 24.0);
+                                ui.set_width(search_w - 22.0);
                                 ui.horizontal(|ui| {
                                     widgets::icon(ui, Icon::Search, 15.0, pal.muted);
                                     ui.add_space(1.0);
-                                    ui.add(TextEdit::singleline(&mut new_query).frame(egui::Frame::NONE).desired_width(search_w - 66.0).font(pal.body(13.4)).hint_text(RichText::new(tr(lang, "Search sessions…", "搜索会话…", "搜尋工作階段…")).size(13.2).color(pal.dim)).text_color(pal.text));
+                                    ui.add(TextEdit::singleline(&mut new_query).frame(egui::Frame::NONE).desired_width(search_w - 60.0).font(pal.body(13.4)).hint_text(RichText::new(tr(lang, "Search sessions…", "搜索会话…", "搜尋工作階段…")).size(13.2).color(pal.dim)).text_color(pal.text));
                                 });
                             });
                     });
-                    let shown = items
-                        .iter()
-                        .filter(|s| session_matches(s, &new_query))
-                        .count();
                     ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                         egui::Frame::new()
                             .fill(Color32::from_rgba_unmultiplied(25, 23, 37, 190))
@@ -358,7 +361,7 @@ impl NyxApp {
                                                 .fill(Color32::from_rgb(11, 10, 18))
                                                 .stroke(Stroke::new(1.0, pal.line))
                                                 .corner_radius(CornerRadius::same(10))
-                                                .inner_margin(Margin::symmetric(11, 6))
+                                                .inner_margin(Margin { left: 11, right: 11, top: 8, bottom: 4 })
                                                 .show(ui, |ui| {
                                                     ui.set_width((inner_w - 22.0).max(120.0));
                                                     ui.horizontal(|ui| {
@@ -475,7 +478,7 @@ impl NyxApp {
                                                 .fill(Color32::from_rgb(11, 10, 18))
                                                 .stroke(Stroke::new(1.0, pal.line))
                                                 .corner_radius(CornerRadius::same(10))
-                                                .inner_margin(Margin::symmetric(11, 6))
+                                                .inner_margin(Margin { left: 11, right: 11, top: 8, bottom: 4 })
                                                 .show(ui, |ui| {
                                                     ui.set_width((inner_w - 22.0).max(120.0));
                                                     ui.horizontal(|ui| {
@@ -1469,6 +1472,9 @@ fn raw_json_block(ui: &mut Ui, pal: &Palette, lang: Lang, label: &str, value: &V
     // `page_column` allocates its child with zero desired height; a nested ScrollArea therefore
     // inherits a zero available height unless we size and floor it explicitly here.
     let viewer_h = (ui.ctx().content_rect().height() * 0.58).clamp(300.0, 620.0);
+    // Short payloads size to their own lines (and show no scrollbar); long payloads cap at viewer_h.
+    let lines = text.lines().count().max(1) as f32;
+    let box_h = (lines * 17.5 + 20.0).clamp(72.0, viewer_h);
     egui::CollapsingHeader::new(RichText::new(format!("{} JSON · {label}", tr(lang, "Raw", "原始", "原始"))).size(12.0).color(pal.text2))
         .id_salt(("raw", label))
         .show(ui, |ui| {
@@ -1480,20 +1486,28 @@ fn raw_json_block(ui: &mut Ui, pal: &Palette, lang: Lang, label: &str, value: &V
                 .show(ui, |ui| {
                     let w = ui.available_width().max(240.0);
                     ui.allocate_ui_with_layout(
-                        Vec2::new(w, viewer_h),
+                        Vec2::new(w, box_h),
                         egui::Layout::top_down(Align::Min),
                         |ui| {
                             ui.set_width(w);
-                            ui.set_min_height(viewer_h);
+                            ui.set_min_height(box_h);
                             ScrollArea::both()
                                 .id_salt(("raw-scroll", label))
-                                .max_height(viewer_h)
-                                .min_scrolled_height(viewer_h)
+                                .max_height(box_h)
+                                .min_scrolled_height(box_h)
                                 .auto_shrink([false, false])
+                                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded)
                                 .show(ui, |ui| {
                                     ui.set_width(w);
                                     ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                                    ui.add(egui::Label::new(RichText::new(text).font(pal.mono(12.0)).color(pal.text2)).selectable(true));
+                                    let job = crate::syntax::highlight(
+                                        &text,
+                                        SyntaxLang::Json,
+                                        pal.mono(12.0),
+                                        17.5,
+                                        pal,
+                                    );
+                                    ui.add(egui::Label::new(job).selectable(true));
                                 });
                         },
                     );
