@@ -2751,21 +2751,21 @@ pub fn now_stamp() -> u128 {
 const MAX_THUMB_DIM: u32 = 640;
 const MAX_THUMB_CACHE: usize = 64;
 
-/// Decode an image block into a downscaled cached texture and draw a bounded thumbnail.
-pub fn image_thumb(
-    ui: &mut Ui,
+/// Decode a base64 image into a cached, downscaled texture. Shared by transcript
+/// thumbnails and composer attachment previews so each distinct image is uploaded once.
+pub fn load_image_texture(
+    ctx: &egui::Context,
     cache: &mut HashMap<String, egui::TextureHandle>,
-    pal: &Palette,
     data: &str,
     mime: &str,
-) {
+) -> Option<(egui::TextureHandle, [usize; 2])> {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     std::hash::Hash::hash(data, &mut hasher);
     let key = format!("{}:{}:{:x}", mime, data.len(), std::hash::Hasher::finish(&hasher));
     if !cache.contains_key(&key) {
         if let Some(bytes) = decode_base64(data) {
             if let Ok(img) = image::load_from_memory(&bytes) {
-                // UI thumbnails never exceed 300 CSS px; downscale before uploading so large
+                // UI thumbnails never exceed 640 px; downscale before uploading so large
                 // screenshots do not consume tens of MB of GPU texture memory.
                 let img = if img.width() > MAX_THUMB_DIM || img.height() > MAX_THUMB_DIM {
                     img.thumbnail(MAX_THUMB_DIM, MAX_THUMB_DIM)
@@ -2778,7 +2778,7 @@ pub fn image_thumb(
                 if cache.len() >= MAX_THUMB_CACHE {
                     cache.clear();
                 }
-                let tex = ui.ctx().load_texture(
+                let tex = ctx.load_texture(
                     format!("nyx-img-{w}x{h}-{}", data.len()),
                     color,
                     egui::TextureOptions::LINEAR,
@@ -2787,9 +2787,22 @@ pub fn image_thumb(
             }
         }
     }
-    match cache.get(&key) {
-        Some(tex) => {
-            let (w, h) = (tex.resolution()[0] as f32, tex.resolution()[1] as f32);
+    cache
+        .get(&key)
+        .map(|tex| (tex.clone(), [tex.resolution()[0], tex.resolution()[1]]))
+}
+
+/// Decode an image block into a downscaled cached texture and draw a bounded thumbnail.
+pub fn image_thumb(
+    ui: &mut Ui,
+    cache: &mut HashMap<String, egui::TextureHandle>,
+    pal: &Palette,
+    data: &str,
+    mime: &str,
+) {
+    match load_image_texture(ui.ctx(), cache, data, mime) {
+        Some((tex, [tw, th])) => {
+            let (w, h) = (tw as f32, th as f32);
             let max_w = 300.0_f32.min(ui.available_width().max(80.0));
             let scale = (max_w / w).min(220.0 / h).min(1.0);
             let size = Vec2::new((w * scale).max(24.0), (h * scale).max(24.0));
@@ -2798,7 +2811,7 @@ pub fn image_thumb(
             let uv = egui::Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
             ui.painter().image(tex.id(), rect, uv, Color32::WHITE);
             ui.add_space(3.0);
-            ui.add(egui::Label::new(RichText::new(format!("{}×{} · {}", tex.resolution()[0], tex.resolution()[1], mime)).size(10.2).color(pal.dim)));
+            ui.add(egui::Label::new(RichText::new(format!("{}×{} · {}", tw, th, mime)).size(10.2).color(pal.dim)));
         }
         None => {
             badge(ui, &format!("Image · {}", mime.rsplit('/').next().unwrap_or("img")), pal.accent2);

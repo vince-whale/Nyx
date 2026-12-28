@@ -781,17 +781,6 @@ impl NyxApp {
         // workspace in Downloads/Desktop/Documents from the UI thread or from several
         // subprocesses at once can stack TCC consent prompts. The single worker-start
         // preflight owns the first access; existence and permissions are reported there.
-        let cwd = if restore_saved && !cfg.last_cwd.trim().is_empty() {
-            PathBuf::from(cfg.last_cwd.trim())
-        } else if restore_saved {
-            cfg.worker_workspaces
-                .iter()
-                .map(|s| PathBuf::from(s.trim()))
-                .find(|p| !p.as_os_str().is_empty())
-                .unwrap_or_else(|| default_cwd.clone())
-        } else {
-            default_cwd
-        };
         let approval = defaults.approval_mode.clone().unwrap_or_else(|| "always-ask".into());
         let mut workspaces: Vec<PathBuf> = if restore_saved {
             cfg.worker_workspaces
@@ -802,9 +791,16 @@ impl NyxApp {
         } else {
             Vec::new()
         };
-        if !workspaces.iter().any(|p| same_workspace(p, &cwd)) {
-            workspaces.push(cwd.clone());
+        if !restore_saved && workspaces.is_empty() {
+            workspaces.push(default_cwd.clone());
         }
+        let cwd = if restore_saved && !cfg.last_cwd.trim().is_empty() {
+            PathBuf::from(cfg.last_cwd.trim())
+        } else if let Some(first) = workspaces.first() {
+            first.clone()
+        } else {
+            default_cwd
+        };
         let mut workers: Vec<WorkerEntry> = Vec::new();
         for path in workspaces {
             if workers.iter().any(|w: &WorkerEntry| same_workspace(&w.cwd, &path)) {
@@ -821,8 +817,9 @@ impl NyxApp {
         let active_worker = workers
             .iter()
             .find(|w| same_workspace(&w.cwd, &cwd))
+            .or_else(|| workers.first())
             .map(|w| w.id)
-            .unwrap_or(1);
+            .unwrap_or(0);
         let next_worker_id = workers.iter().map(|w| w.id).max().unwrap_or(0) + 1;
 
         let mut app = Self {
@@ -1261,21 +1258,26 @@ impl NyxApp {
             self.pending.clear();
             self.active_resume = None;
             self.workers.retain(|w| w.id != id);
-            if self.workers.is_empty() {
-                let new_id = self.next_worker_id;
-                self.next_worker_id += 1;
-                let cwd = self.session_cwd.clone();
-                self.workers.push(WorkerEntry {
-                    id: new_id,
-                    name: worker_name(&cwd),
-                    cwd,
-                    runtime: WorkerRuntime { approval_mode: self.approval_mode.clone(), ..Default::default() },
-                });
-            }
-            let next = self.workers[0].id;
             // Sentinel: the removed worker's runtime is gone, so switch_worker must not save into it.
             self.active_worker = 0;
-            self.switch_worker(ctx, next);
+            if let Some(next) = self.workers.first().map(|w| w.id) {
+                self.switch_worker(ctx, next);
+            } else {
+                // Zero workers is a valid state: stay on the current page until the user asks
+                // for a conversation or creates a worker, then auto-bootstrap in the temp workspace.
+                self.session_id = None;
+                self.branch = None;
+                self.starting = false;
+                self.starting_since = None;
+                self.session_ready = false;
+                self.bootstrap_started = false;
+                self.session_cwd = crate::config::default_workspace();
+                self.chat.reset();
+                self.history_raw.clear();
+                self.pending.clear();
+                self.persist_workers();
+                self.save_cfg();
+            }
         } else if let Some(idx) = self.worker_index(id) {
             if let Some(session) = self.workers[idx].runtime.session.take() {
                 session.kill();
@@ -1311,7 +1313,11 @@ impl NyxApp {
             }
         }
         self.cfg.worker_workspaces = paths.iter().map(|p| p.to_string_lossy().to_string()).collect();
-        self.cfg.last_cwd = self.session_cwd.to_string_lossy().to_string();
+        self.cfg.last_cwd = if paths.is_empty() {
+            String::new()
+        } else {
+            self.session_cwd.to_string_lossy().to_string()
+        };
     }
 
     fn take_active_runtime(&mut self) -> WorkerRuntime {
@@ -1385,7 +1391,6 @@ impl NyxApp {
         self.chat_jump_latest = true;
         self.chat_jump_to_message = None;
         self.chat_nav_open = false;
-        self.view = View::Chat;
         self.persist_workers();
         self.save_cfg();
         if !had_session && !self.starting {
@@ -1563,6 +1568,14 @@ impl NyxApp {
             self.toast(tr(self.lang, "The worker is still starting", "工作进程仍在启动中", "工作程序仍在啟動中"), ToastKind::Info);
             return;
         }
+        if self.workers.is_empty() {
+            // A client with zero live workers starts a fresh worker in the platform temporary
+            // workspace only when the user actually asks for a new conversation.
+            let cwd = crate::config::default_workspace();
+            self.create_worker_with(ctx, cwd, None);
+            self.view = View::Chat;
+            return;
+        }
         if self.session.is_some() && !self.chat.closed {
             if self.chat.ready {
                 // omp keeps one process per workspace; new_session gives the same worker another
@@ -1653,12 +1666,13 @@ impl NyxApp {
                 }
             }
             self.switch_worker(ctx, target_id);
+            self.view = View::Chat;
             if self.starting {
-                self.view = View::Chat;
                 return;
             }
         }
         self.switch_active_session(ctx, path);
+        self.view = View::Chat;
     }
 
     /// Switch the active worker to another session file (or resume it if no worker is running).
@@ -1678,6 +1692,7 @@ impl NyxApp {
             return;
         }
         self.active_resume = Some(path.clone());
+        self.view = View::Chat;
         self.send_rpc(
             ctx,
             json!({"type": "switch_session", "sessionPath": path}),
@@ -1710,7 +1725,7 @@ impl NyxApp {
             return;
         }
         self.cfg.workspace_explicit = true;
-        if same_workspace(&p, &self.session_cwd) {
+        if same_workspace(&p, &self.session_cwd) && !self.workers.is_empty() {
             self.view = View::Chat;
             self.popover = None;
             return;
@@ -6063,16 +6078,20 @@ impl NyxApp {
                     }
                 }
 
-                // Attachment chips
+                // Image attachment previews: only the corner × deletes them.
                 if !self.attachments.is_empty() {
                     let mut remove: Option<usize> = None;
+                    let mut img_cache = std::mem::take(&mut self.image_cache);
+                    let attachments = &self.attachments;
                     ui.horizontal_wrapped(|ui| {
-                        for (i, a) in self.attachments.iter().enumerate() {
-                            if attachment_chip(ui, &pal, &a.name).clicked() {
+                        ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
+                        for (i, a) in attachments.iter().enumerate() {
+                            if attachment_tile(ui, &pal, &mut img_cache, a, i) {
                                 remove = Some(i);
                             }
                         }
                     });
+                    self.image_cache = img_cache;
                     if let Some(i) = remove {
                         if i < self.attachments.len() {
                             self.attachments.remove(i);
@@ -7221,18 +7240,77 @@ fn queued_chip(ui: &mut Ui, pal: &Palette, text: &str, color: Color32) -> egui::
     resp.on_hover_text(tr(ui.ctx().data(|d| d.get_temp::<Lang>(Id::unique("nyx-lang")).unwrap_or(Lang::En)), "Click to remove · right-click to send first", "点击移除 · 右键优先发送", "點擊移除 · 右鍵優先傳送"))
 }
 
-fn attachment_chip(ui: &mut Ui, pal: &Palette, name: &str) -> egui::Response {
-    let label = format!("{}  ×", truncate_chars(name, 28));
-    let g = ui.painter().layout_no_wrap(label.clone(), FontId::new(11.0, egui::FontFamily::Proportional), pal.text2);
-    let (rect, resp) = ui.allocate_exact_size(Vec2::new(g.size().x + 34.0, 26.0), Sense::click());
-    ui.painter().rect_filled(rect, CornerRadius::same(8), alpha(pal.surface2, 220));
-    ui.painter().rect_stroke(rect, CornerRadius::same(8), Stroke::new(1.0, pal.line), egui::StrokeKind::Inside);
-    paint_icon(ui.painter(), Rect::from_min_size(Pos2::new(rect.left() + 8.0, rect.center().y - 6.0), Vec2::splat(12.0)), Icon::File, pal.accent2);
-    ui.painter().galley(Pos2::new(rect.left() + 25.0, rect.center().y - g.size().y / 2.0), g, pal.text2);
-    if resp.hovered() {
+/// Square thumbnail preview for a composer image attachment. Only the corner × deletes it.
+fn attachment_tile(
+    ui: &mut Ui,
+    pal: &Palette,
+    cache: &mut HashMap<String, egui::TextureHandle>,
+    att: &Attachment,
+    index: usize,
+) -> bool {
+    const TILE: f32 = 72.0;
+    let (rect, tile_resp) = ui.allocate_exact_size(Vec2::splat(TILE), Sense::hover());
+    ui.painter().rect_filled(rect, CornerRadius::same(11), alpha(pal.surface2, 235));
+    ui.painter().rect_stroke(rect, CornerRadius::same(11), Stroke::new(1.0, pal.line), egui::StrokeKind::Inside);
+
+    let mut dims: Option<(usize, usize)> = None;
+    if att.mime.starts_with("image/") {
+        if let Some((tex, [tw, th])) = crate::extras::load_image_texture(ui.ctx(), cache, &att.data, &att.mime) {
+            let avail = rect.shrink(3.0);
+            let iw = tw.max(1) as f32;
+            let ih = th.max(1) as f32;
+            let scale = (avail.width() / iw).min(avail.height() / ih);
+            let size = Vec2::new((iw * scale).max(1.0), (ih * scale).max(1.0));
+            let img_rect = Rect::from_center_size(rect.center(), size);
+            egui::Image::new((tex.id(), Vec2::new(tw.max(1) as f32, th.max(1) as f32)))
+                .corner_radius(CornerRadius::same(8))
+                .paint_at(ui, img_rect);
+            dims = Some((tw, th));
+        }
+    }
+    if dims.is_none() {
+        paint_icon(
+            ui.painter(),
+            Rect::from_center_size(rect.center(), Vec2::splat(24.0)),
+            Icon::File,
+            pal.accent2,
+        );
+    }
+
+    let lang = ui.ctx().data(|d| d.get_temp::<Lang>(Id::unique("nyx-lang")).unwrap_or(Lang::En));
+    let close_center = Pos2::new(rect.right() - 5.0, rect.top() + 5.0);
+    let close_rect = Rect::from_center_size(close_center, Vec2::splat(22.0));
+    let close_resp = ui.interact(
+        close_rect,
+        ui.scope_id().with(("attachment-remove", index)),
+        Sense::click(),
+    );
+    let hover = ui
+        .ctx()
+        .animate_bool_with_time(close_resp.id.with("hover"), close_resp.hovered(), 0.10);
+    ui.painter()
+        .circle_filled(close_center, 9.0, blend(alpha(pal.surface, 245), pal.red, hover * 0.85));
+    ui.painter().circle_stroke(
+        close_center,
+        9.0,
+        Stroke::new(1.0, blend(alpha(pal.line, 255), pal.red, hover)),
+    );
+    paint_icon(
+        ui.painter(),
+        Rect::from_center_size(close_center, Vec2::splat(10.0)),
+        Icon::X,
+        if hover > 0.5 { Color32::WHITE } else { pal.text2 },
+    );
+    if close_resp.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
-    resp
+    let close_resp = close_resp.on_hover_text(tr(lang, "Remove image", "移除图片", "移除圖片"));
+    let detail = match dims {
+        Some((w, h)) => format!("{} · {}×{} · {}", att.name, w, h, att.mime),
+        None => format!("{} · {}", att.name, att.mime),
+    };
+    let _ = tile_resp.on_hover_text(detail);
+    close_resp.clicked()
 }
 
 fn slash_row(ui: &mut Ui, pal: &Palette, name: &str, desc: &str, source: &str, selected: bool, width: f32) -> egui::Response {
