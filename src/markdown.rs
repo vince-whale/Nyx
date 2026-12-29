@@ -137,18 +137,9 @@ fn render_code_block(ui: &mut Ui, lang: &str, code: &str) {
             });
         });
         ui.add_space(2.0);
-        let mut job = egui::text::LayoutJob::default();
+        let lang = crate::syntax::from_code_fence(lang);
+        let mut job = crate::syntax::highlight(code, lang, pal.mono(12.9), 20.0, &pal);
         job.wrap.max_width = (ui.available_width() - 4.0).max(100.0);
-        job.append(
-            code,
-            0.0,
-            egui::TextFormat {
-                font_id: pal.mono(12.9),
-                color: Color32::from_rgb(232, 228, 246),
-                line_height: Some(20.0),
-                ..Default::default()
-            },
-        );
         ui.add(egui::Label::new(job).wrap_mode(egui::TextWrapMode::Wrap).selectable(true));
     });
     let _ = copy_id;
