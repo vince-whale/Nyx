@@ -218,7 +218,7 @@ pub enum BgEvent {
         resume: Option<String>,
         approval: Option<String>,
     },
-    Sessions(Result<Vec<SessionInfo>, String>),
+    Sessions { epoch: u64, result: Result<Vec<SessionInfo>, String> },
     DeleteSession { path: String, result: Result<(), String>, active: bool },
     Models(Result<Catalog, String>),
     ModelsRefresh(Result<String, String>),
@@ -683,6 +683,7 @@ pub struct NyxApp {
     pub bg_tx: Sender<BgEvent>,
     pub bg_rx: Receiver<BgEvent>,
     pub sessions: crate::pages::SessionsState,
+    pub sessions_epoch: u64,
     pub models: crate::pages::ModelsState,
     pub usage: crate::pages::UsageState,
     pub settings: SettingsState,
@@ -879,6 +880,7 @@ impl NyxApp {
             bg_tx: tx,
             bg_rx: rx,
             sessions: crate::pages::SessionsState::default(),
+            sessions_epoch: 0,
             models: crate::pages::ModelsState::default(),
             usage: crate::pages::UsageState::default(),
             settings: SettingsState::default(),
@@ -1045,17 +1047,29 @@ impl NyxApp {
     }
 
     pub(crate) fn spawn_sessions(&mut self, ctx: &egui::Context) {
-        if self.sessions.loading {
+        self.spawn_sessions_inner(ctx, false);
+    }
+
+    /// Re-scan saved sessions even if an earlier scan (possibly using the fallback agent
+    /// directory from before `omp` bootstrap resolved) is still in flight.
+    fn spawn_sessions_force(&mut self, ctx: &egui::Context) {
+        self.spawn_sessions_inner(ctx, true);
+    }
+
+    fn spawn_sessions_inner(&mut self, ctx: &egui::Context, force: bool) {
+        if self.sessions.loading && !force {
             return;
         }
         self.sessions.loading = true;
         self.sessions.error = None;
+        self.sessions_epoch = self.sessions_epoch.wrapping_add(1);
+        let epoch = self.sessions_epoch;
         let agent = self.agent_dir.clone();
         let tx = self.bg_tx.clone();
         let ctx = ctx.clone();
         std::thread::spawn(move || {
             let res = Ok(backend::scan_sessions(&agent));
-            let _ = tx.send(BgEvent::Sessions(res));
+            let _ = tx.send(BgEvent::Sessions { epoch, result: res });
             ctx.request_repaint();
         });
     }
@@ -1806,10 +1820,16 @@ impl NyxApp {
     fn handle_bg_event(&mut self, ctx: &egui::Context, ev: BgEvent) {
         match ev {
             BgEvent::Bootstrap { omp, agent_dir, version, defaults } => {
+                let agent_dir_changed = self.agent_dir != agent_dir;
                 self.omp = omp;
                 self.agent_dir = agent_dir;
                 self.omp_version = version;
                 self.defaults = defaults;
+                if agent_dir_changed {
+                    // The startup scan may have used `~/.omp/agent` before `omp config path`
+                    // resolved a custom agent directory (or before NYX_HOME overrides).
+                    self.spawn_sessions_force(ctx);
+                }
             }
             BgEvent::SpeechProgress { id, progress } => {
                 if id == self.speech_setup_id && self.dictation.model_setup_active {
@@ -1974,9 +1994,12 @@ impl NyxApp {
                     }
                 }
             }
-            BgEvent::Sessions(res) => {
+            BgEvent::Sessions { epoch, result } => {
+                if epoch != self.sessions_epoch {
+                    return;
+                }
                 self.sessions.loading = false;
-                match res {
+                match result {
                     Ok(rows) => {
                         self.recent_ws.clear();
                         let cur = self.session_cwd.to_string_lossy().to_string();
