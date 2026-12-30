@@ -104,7 +104,9 @@ pub struct SmoothTextEdit<'t> {
 
 impl<'t> SmoothTextEdit<'t> {
     pub fn singleline(text: &'t mut dyn egui::TextBuffer) -> Self {
-        Self { inner: egui::TextEdit::singleline(text) }
+        // egui 0.38 defaults singleline fields to LEFT_TOP inside their minimum-height box,
+        // which leaves placeholders visually high when Nyx wraps fields in custom frames.
+        Self { inner: egui::TextEdit::singleline(text).align(egui::Align2::LEFT_CENTER) }
     }
 
     pub fn multiline(text: &'t mut dyn egui::TextBuffer) -> Self {

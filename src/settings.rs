@@ -567,7 +567,7 @@ impl NyxApp {
                                         .fill(Color32::from_rgb(10, 9, 16))
                                         .stroke(Stroke::new(1.0, pal.line))
                                         .corner_radius(CornerRadius::same(10))
-                                        .inner_margin(Margin { left: 10, right: 10, top: 8, bottom: 4 })
+                                        .inner_margin(Margin::symmetric(10, 6))
                                         .show(ui, |ui| {
                                             ui.set_width(field_w);
                                             let resp = ui.add(
@@ -653,7 +653,7 @@ impl NyxApp {
                                 .fill(Color32::from_rgb(10, 9, 16))
                                 .stroke(Stroke::new(1.0, pal.line))
                                 .corner_radius(CornerRadius::same(10))
-                                .inner_margin(Margin { left: 10, right: 10, top: 8, bottom: 4 })
+                                .inner_margin(Margin::symmetric(10, 6))
                                 .show(ui, |ui| {
                                     ui.set_width(field_w);
                                     ui.add(TextEdit::singleline(&mut path_input).frame(egui::Frame::NONE).desired_width((field_w - 20.0).max(100.0)).hint_text(RichText::new(tr(lang, "Auto-detect (omp on PATH)", "自动检测（PATH 中的 omp）", "自動偵測（PATH 中的 omp）")).color(pal.dim)).text_color(pal.text));
@@ -757,7 +757,7 @@ impl NyxApp {
                                     .fill(Color32::from_rgb(10, 9, 16))
                                     .stroke(Stroke::new(1.0, pal.line))
                                     .corner_radius(CornerRadius::same(10))
-                                    .inner_margin(Margin { left: 10, right: 10, top: 8, bottom: 4 })
+                                    .inner_margin(Margin::symmetric(10, 6))
                                     .show(ui, |ui| {
                                         ui.set_width(field_w);
                                         ui.add(
@@ -1150,7 +1150,7 @@ impl NyxApp {
                                             .fill(Color32::from_rgb(10, 9, 16))
                                             .stroke(Stroke::new(1.0, pal.line))
                                             .corner_radius(CornerRadius::same(10))
-                                            .inner_margin(Margin { left: 10, right: 10, top: 8, bottom: 4 })
+                                            .inner_margin(Margin::symmetric(10, 6))
                                             .show(ui, |ui| {
                                                 ui.set_width(host_w);
                                                 if ui
@@ -1179,7 +1179,7 @@ impl NyxApp {
                                             .fill(Color32::from_rgb(10, 9, 16))
                                             .stroke(Stroke::new(1.0, pal.line))
                                             .corner_radius(CornerRadius::same(10))
-                                            .inner_margin(Margin { left: 10, right: 10, top: 8, bottom: 4 })
+                                            .inner_margin(Margin::symmetric(10, 6))
                                             .show(ui, |ui| {
                                                 ui.set_width(port_w);
                                                 if ui
@@ -1234,7 +1234,7 @@ impl NyxApp {
                                     .fill(Color32::from_rgb(10, 9, 16))
                                     .stroke(Stroke::new(1.0, pal.line))
                                     .corner_radius(CornerRadius::same(10))
-                                    .inner_margin(Margin { left: 10, right: 10, top: 8, bottom: 4 })
+                                    .inner_margin(Margin::symmetric(10, 6))
                                     .show(ui, |ui| {
                                         ui.set_width(field_w);
                                         let resp = ui.add(
@@ -1447,7 +1447,7 @@ impl NyxApp {
                             .fill(Color32::from_rgb(11, 10, 18))
                             .stroke(Stroke::new(1.0, pal.line))
                             .corner_radius(CornerRadius::same(10))
-                            .inner_margin(Margin { left: 11, right: 11, top: 8, bottom: 4 })
+                            .inner_margin(Margin::symmetric(11, 6))
                             .show(ui, |ui| {
                                 ui.set_width(search_w - 24.0);
                                 ui.horizontal(|ui| {
@@ -1679,7 +1679,7 @@ impl NyxApp {
                             .fill(Color32::from_rgb(11, 10, 18))
                             .stroke(Stroke::new(1.0, pal.line))
                             .corner_radius(CornerRadius::same(9))
-                            .inner_margin(Margin { left: 10, right: 10, top: 8, bottom: 4 })
+                            .inner_margin(Margin::symmetric(10, 6))
                     };
                     match ty.as_str() {
                         "boolean" => {
@@ -1998,7 +1998,7 @@ impl NyxApp {
                         .fill(Color32::from_rgb(11, 10, 18))
                         .stroke(Stroke::new(1.0, pal.line))
                         .corner_radius(CornerRadius::same(10))
-                        .inner_margin(Margin { left: 10, right: 8, top: 6, bottom: 4 })
+                        .inner_margin(Margin::symmetric(9, 5))
                         .show(ui, |ui| {
                             ui.set_width(ui.available_width());
                             ui.horizontal(|ui| {

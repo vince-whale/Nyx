@@ -157,7 +157,7 @@ impl NyxApp {
                                 .fill(Color32::from_rgb(11, 10, 18))
                                 .stroke(Stroke::new(1.0, pal.line))
                                 .corner_radius(CornerRadius::same(10))
-                                .inner_margin(Margin { left: 10, right: 10, top: 8, bottom: 4 })
+                                .inner_margin(Margin::symmetric(10, 6))
                                 .show(ui, |ui| {
                                     ui.set_width(width - 34.0);
                                     ui.horizontal(|ui| {
@@ -1147,11 +1147,7 @@ impl NyxApp {
                             .fill(Color32::from_rgb(10, 9, 16))
                             .stroke(Stroke::new(1.0, if m.error.is_some() { pal.red } else { pal.line }))
                             .corner_radius(CornerRadius::same(10))
-                            .inner_margin(if m.multiline {
-                                Margin::symmetric(10, 8)
-                            } else {
-                                Margin { left: 10, right: 10, top: 10, bottom: 6 }
-                            })
+                            .inner_margin(Margin::symmetric(10, 8))
                             .show(ui, |ui| {
                                 ui.set_width(modal_w - 46.0);
                                 if m.multiline {
@@ -1707,10 +1703,10 @@ impl NyxApp {
                 *keep = false;
             }
         }
-        egui::Frame::new().inner_margin(Margin { left: 4, right: 4, top: 6, bottom: 2 }).show(ui, |ui| {
+        egui::Frame::new().inner_margin(Margin::symmetric(4, 4)).show(ui, |ui| {
             ui.set_width(modal_w - 8.0);
-            ui.horizontal(|ui| {
-                paint_icon(ui.painter(), Rect::from_min_size(ui.cursor().min, Vec2::splat(16.0)), Icon::Search, pal.accent2);
+            let mut search_rect = None;
+            let row = ui.horizontal(|ui| {
                 ui.add_space(22.0);
                 let resp = ui.add(
                     TextEdit::singleline(&mut m.query)
@@ -1721,6 +1717,7 @@ impl NyxApp {
                         .hint_text(RichText::new(tr(lang, "Type a command or search…", "输入命令或搜索…", "輸入命令或搜尋…")).color(pal.dim))
                         .text_color(pal.text),
                 );
+                search_rect = Some(resp.rect);
                 if resp.changed() {
                     m.index = 0;
                 }
@@ -1728,6 +1725,13 @@ impl NyxApp {
                     ui.memory_mut(|mem| mem.request_focus(Id::unique("nyx-palette-input")));
                 }
             });
+            if let Some(rect) = search_rect {
+                let icon_rect = Rect::from_center_size(
+                    Pos2::new(row.response.rect.left() + 8.0, rect.center().y),
+                    Vec2::splat(16.0),
+                );
+                paint_icon(ui.painter(), icon_rect, Icon::Search, pal.accent2);
+            }
         });
         ui.add_space(4.0);
         ui.separator();
@@ -1770,7 +1774,7 @@ impl NyxApp {
         open_session: &mut Option<(String, String)>,
         keep: &mut bool,
     ) {
-        egui::Frame::new().inner_margin(Margin { left: 4, right: 4, top: 6, bottom: 2 }).show(ui, |ui| {
+        egui::Frame::new().inner_margin(Margin::symmetric(4, 4)).show(ui, |ui| {
             ui.set_width(modal_w - 8.0);
             let mut search_rect = None;
             let row = ui.horizontal(|ui| {
@@ -2174,7 +2178,7 @@ fn custom_provider_field(
         .inner_margin(if multiline {
             Margin::symmetric(10, 8)
         } else {
-            Margin { left: 10, right: 10, top: 8, bottom: 4 }
+            Margin::symmetric(10, 6)
         })
         .show(ui, |ui| {
             let edit_w = (width - 22.0).max(80.0);
@@ -2549,7 +2553,7 @@ fn render_ui_modal(
                 .fill(Color32::from_rgb(10, 9, 16))
                 .stroke(Stroke::new(1.0, pal.line))
                 .corner_radius(CornerRadius::same(10))
-                .inner_margin(Margin { left: 10, right: 10, top: 9, bottom: 5 })
+                .inner_margin(Margin::symmetric(10, 7))
                 .show(ui, |ui| {
                     ui.set_width(modal_w - 44.0);
                     ui.add(
@@ -2620,7 +2624,7 @@ fn render_ui_modal(
                     .fill(Color32::from_rgb(10, 9, 16))
                     .stroke(Stroke::new(1.0, pal.line))
                     .corner_radius(CornerRadius::same(9))
-                    .inner_margin(Margin { left: 9, right: 9, top: 7, bottom: 3 })
+                    .inner_margin(Margin::symmetric(9, 5))
                     .show(ui, |ui| {
                         ui.set_width(modal_w - 54.0);
                         ui.add(
@@ -2688,7 +2692,7 @@ fn render_ui_modal(
                         .fill(Color32::from_rgb(10, 9, 16))
                         .stroke(Stroke::new(1.0, pal.line))
                         .corner_radius(CornerRadius::same(9))
-                        .inner_margin(Margin { left: 9, right: 9, top: 7, bottom: 3 })
+                        .inner_margin(Margin::symmetric(9, 5))
                         .show(ui, |ui| {
                             ui.set_width(modal_w - 60.0);
                             let custom_id = Id::unique(("nyx-ask-custom", qi));
@@ -2862,7 +2866,7 @@ fn render_ui_modal(
                                 .fill(Color32::from_rgb(10, 9, 16))
                                 .stroke(Stroke::new(1.0, pal.line))
                                 .corner_radius(CornerRadius::same(9))
-                                .inner_margin(Margin { left: 9, right: 9, top: 7, bottom: 3 })
+                                .inner_margin(Margin::symmetric(9, 5))
                                 .show(ui, |ui| {
                                     ui.set_width(modal_w - 50.0);
                                     ui.add(

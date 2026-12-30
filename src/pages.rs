@@ -123,8 +123,7 @@ impl NyxApp {
                             .fill(Color32::from_rgb(11, 10, 18))
                             .stroke(Stroke::new(1.0, pal.line))
                             .corner_radius(CornerRadius::same(10))
-                            // Optical centering: the shell margin keeps glyph ink centered on the pill.
-                            .inner_margin(Margin { left: 11, right: 11, top: 7, bottom: 3 })
+                            .inner_margin(Margin::symmetric(11, 5))
                             .show(ui, |ui| {
                                 ui.set_width(search_w - 22.0);
                                 ui.horizontal(|ui| {
@@ -362,7 +361,7 @@ impl NyxApp {
                                                 .fill(Color32::from_rgb(11, 10, 18))
                                                 .stroke(Stroke::new(1.0, pal.line))
                                                 .corner_radius(CornerRadius::same(10))
-                                                .inner_margin(Margin { left: 11, right: 11, top: 8, bottom: 4 })
+                                                .inner_margin(Margin::symmetric(11, 6))
                                                 .show(ui, |ui| {
                                                     ui.set_width((inner_w - 22.0).max(120.0));
                                                     ui.horizontal(|ui| {
@@ -491,7 +490,7 @@ impl NyxApp {
                                                 .fill(Color32::from_rgb(11, 10, 18))
                                                 .stroke(Stroke::new(1.0, pal.line))
                                                 .corner_radius(CornerRadius::same(10))
-                                                .inner_margin(Margin { left: 11, right: 11, top: 8, bottom: 4 })
+                                                .inner_margin(Margin::symmetric(11, 6))
                                                 .show(ui, |ui| {
                                                     ui.set_width((inner_w - 22.0).max(120.0));
                                                     ui.horizontal(|ui| {
