@@ -405,7 +405,7 @@ mod macos_bundle {
     use objc2_foundation::{NSBundle, NSError, NSString};
     use objc2_user_notifications::{
         UNAuthorizationOptions, UNMutableNotificationContent, UNNotificationRequest,
-        UNNotificationSound, UNUserNotificationCenter,
+        UNUserNotificationCenter,
     };
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::mpsc;
@@ -437,8 +437,6 @@ mod macos_bundle {
             if !body.is_empty() {
                 content.setBody(&NSString::from_str(body));
             }
-            let sound = UNNotificationSound::defaultSound();
-            content.setSound(Some(&sound));
             let request = UNNotificationRequest::requestWithIdentifier_content_trigger(
                 &identifier,
                 &content,
@@ -465,8 +463,7 @@ mod macos_bundle {
         let block = RcBlock::new(move |granted: objc2::runtime::Bool, _error: *mut NSError| {
             let _ = tx.send(granted.as_bool());
         });
-        let options = UNAuthorizationOptions::UNAuthorizationOptionAlert
-            | UNAuthorizationOptions::UNAuthorizationOptionSound;
+        let options = UNAuthorizationOptions::UNAuthorizationOptionAlert;
         unsafe {
             center.requestAuthorizationWithOptions_completionHandler(options, &block);
         }

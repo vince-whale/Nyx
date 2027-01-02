@@ -47,7 +47,6 @@ objc2-foundation = { version = "0.2.2", features = ["NSBundle", "NSError", "NSSt
 objc2-user-notifications = { version = "0.2.2", features = [
     "UNNotificationContent",
     "UNNotificationRequest",
-    "UNNotificationSound",
     "UNNotificationTrigger",
     "UNUserNotificationCenter",
     "block2",
